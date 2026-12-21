@@ -113,9 +113,10 @@ def _meeting_notes(rows, start: datetime, end: datetime, now: datetime, people: 
     if not found:
         return []
     def hosts(source, category=None):
-        return sorted((max(parse_iso(r["start_at"]), start), min(parse_iso(r["end_at"]), end), r)
-                      for r in rows if r["source"] == source and r["sensitivity"] != "private" and r["end_at"]
-                      and (category is None or r["category"] == category))
+        return sorted(((max(parse_iso(r["start_at"]), start), min(parse_iso(r["end_at"]), end), r)
+                       for r in rows if r["source"] == source and r["sensitivity"] != "private" and r["end_at"]
+                       and (category is None or r["category"] == category)),
+                      key=lambda t: t[:2])
 
     out, leftover = [], list(found)
     for group in (hosts("outlook_calendar"), hosts("slack", "meeting")):
