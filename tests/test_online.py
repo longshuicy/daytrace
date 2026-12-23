@@ -107,6 +107,14 @@ def test_github_opened_from_search_and_feed_once(tmp_path, rules):
     assert [tuple(r) for r in rows] == [("Opened issue #5: Flaky test", "2026-10-22T13:10:00Z"),
                                         ("Merged PR #7: Bump chart", "2026-10-22T14:00:00Z")]
 
+    # A later sync sees only the feed's late copy; the creation time stays.
+    gh._get = lambda path: ({"login": "me"} if path == "/user" else {"items": []} if path.startswith("/search")
+                            else feed[:1] if "page=1" in path else [])
+    s.set_cursor("github", "2026-10-22T14:00:00Z", T0)
+    assert sync(s, rules, [gh], T0 + timedelta(hours=9))[0].stored
+    row = s.conn.execute("SELECT start_at FROM events WHERE source_id LIKE 'opened:%'").fetchall()
+    assert [tuple(r) for r in row] == [("2026-10-22T13:10:00Z",)]
+
 
 def test_github_event_in_private_clone_is_redacted(rules, projects):
     rules.private_paths = [projects / "personal/twentyfour"]

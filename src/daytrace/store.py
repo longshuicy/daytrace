@@ -40,7 +40,10 @@ INSERT INTO events (id, source, source_id, kind, evidence, start_at, end_at, cat
                     project, title, url, sensitivity, attrs, ingested_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
-  start_at = excluded.start_at, end_at = excluded.end_at, category = excluded.category,
+  -- A rescheduled meeting moves. An opened issue or PR keeps its creation time: GitHub's feed reports some late.
+  start_at = CASE WHEN excluded.source_id LIKE 'opened:%' THEN min(events.start_at, excluded.start_at)
+    ELSE excluded.start_at END,
+  end_at = excluded.end_at, category = excluded.category,
   project = excluded.project, title = excluded.title, url = excluded.url,
   sensitivity = excluded.sensitivity, attrs = excluded.attrs, ingested_at = excluded.ingested_at
 """
