@@ -7,7 +7,7 @@ import { BlockDetail, PointDetail } from "./details";
 import type { useTooltip } from "./Tooltip";
 
 const LABEL_W = 150;
-const LANE_H = 36;
+const LANE_H = 30;
 const BAR_H = 14;
 const AXIS_H = 28;
 const NOW_H = 22;  // room under the lanes for the "now" label

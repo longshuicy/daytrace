@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { summarizePeriod, usePeriod } from "../api";
-import { GROUP_LABEL, ago, clock, minutes, shiftDate, today } from "../format";
-import type { Exclusion, Period, PeriodDay, PeriodKind, ReviewEntry, ReviewRequest, TodoGroup } from "../types";
-import { Change, CommsPair, ProjectsAndSites, commitNote, ShippedCard, Tile, WorkingOnCard } from "./parts";
+import { GROUP_LABEL, ago, minutes, shiftDate, today } from "../format";
+import { foldShipped } from "../shipped";
+import type { Exclusion, Period, PeriodKind, ReviewEntry, ReviewRequest, TodoGroup } from "../types";
+import { ShippedCard, SitesCard, WorkingOnCard, type ProjectFilter } from "./parts";
+import { PeriodStats } from "./Stats";
 
 const parse = (iso: string) => new Date(`${iso}T12:00:00`);
 const iso = (d: Date) => d.toLocaleDateString("en-CA");
@@ -42,7 +44,8 @@ function range(start: string, end: string, month: "short" | "long"): string {
     : `${fmt(start, { month, day: "numeric" })} – ${fmt(end, { month, day: "numeric" })}`;
 }
 
-/** A week or month: totals with a per-day sparkline, a chart of the days, and what was shipped and worked on. */
+/** A week or month: one card of totals beside their charts, then the written summary and the lists of sites,
+ * shipped work and branches. */
 export default function PeriodView({ kind, date, openDay }: { kind: PeriodKind; date: string; openDay: (d: string) => void }) {
   const { data: p, error } = usePeriod(kind, date);
   const [start, end] = bounds(kind, date);
@@ -50,239 +53,39 @@ export default function PeriodView({ kind, date, openDay }: { kind: PeriodKind; 
     <>
       <header className="day-head">
         <h1>{kind === "week" ? `Week of ${range(start, end, "long")}` : fmt(start, { month: "long", year: "numeric" })}</h1>
-        {p && <p className="line">{p.line}</p>}
-        {p && <p className="subline">{coverage(kind, p)}</p>}
+        {p && kind === "month" && <p className="subline">{coverage(p)}</p>}
       </header>
       {error && <div className="notice error">Couldn't load this {kind}: {error}</div>}
-      {p && p.start === start && <Body kind={kind} p={p} openDay={openDay} />}
+      {p && p.start === start && <Body key={`${kind}/${p.start}`} kind={kind} p={p} openDay={openDay} />}
     </>
   );
 }
 
-function coverage(kind: PeriodKind, p: Period): string {
+/** How much of the month has data; a week's chart shows that by itself. */
+function coverage(p: Period): string {
   const days = p.days.filter((d) => d.has_data);
   const soFar = p.elapsed < p.days.length ? " so far" : "";
   const names = days.length && days.length <= 3
-    ? ` · ${days.map((d) => fmt(d.date, kind === "week" ? { weekday: "long" } : { month: "long", day: "numeric" })).join(", ")}`
+    ? ` · ${days.map((d) => fmt(d.date, { month: "long", day: "numeric" })).join(", ")}`
     : "";
   return `Data for ${days.length} of ${p.elapsed} day${p.elapsed === 1 ? "" : "s"}${soFar}${names}`;
 }
 
 function Body({ kind, p, openDay }: { kind: PeriodKind; p: Period; openDay: (d: string) => void }) {
-  const t = p.totals;
-  const word = kind === "week" ? "week" : "month";
   const when = (d: string) => fmt(d, kind === "week" ? { weekday: "short", month: "short", day: "numeric" } : { month: "short", day: "numeric" });
-  const spark = (value: (d: PeriodDay) => number, color: string, what: string, axis = true) =>
-    <Spark kind={kind} p={p} value={value} color={color} what={what} axis={axis} />;
+  // One project at a time: set from the projects list, it narrows the shipped figures and the lists.
+  const [filter, setFilter] = useState<ProjectFilter | null>(null);
+  const all = useMemo(() => foldShipped(p.shipped), [p.shipped]);
   return (
     <>
+      <PeriodStats kind={kind} p={p} items={all} filter={filter} onFilter={setFilter} openDay={openDay} />
+
       <PeriodStory kind={kind} p={p} />
 
-      <section className="g5">
-        <Tile label={`Active · ${word} total`} value={minutes(t.active_min)} note={<Average t={t} />}>
-          {spark((d) => d.active_min, "var(--bar)", "Active")}
-        </Tile>
-        <Tile label={`Meetings · ${word} total`} value={minutes(t.meeting_min)}
-          note={`${t.meetings} meeting${t.meetings === 1 ? "" : "s"}`}>
-          {spark((d) => d.meeting_min, "var(--g-meeting)", "Meetings")}
-        </Tile>
-        <Tile label={`Mail & chat · ${word} total`}
-          value={<CommsPair emails={t.emails_sent} chats={t.chats_sent} />}
-          note={`${t.emails_received} email received`}>
-          {spark((d) => d.emails_sent, "var(--bar)", "Email sent", false)}
-          {spark((d) => d.chats_sent, "var(--g-comms)", "Slack")}
-        </Tile>
-        {p.focus
-          ? <Tile label={`Longest focus · ${word} best`} value={minutes(p.focus.minutes)}
-            note={`${p.focus.label} · ${fmt(p.focus.date, kind === "week" ? { weekday: "short" } : { month: "short", day: "numeric" })}${kind === "week" ? " " : ", "}${clock(p.focus.start)}–${clock(p.focus.end)}`}>
-            {spark((d) => d.focus_min, "var(--g-code)", "Longest focus")}
-          </Tile>
-          : <Tile label={`Longest focus · ${word} best`} value="—" note="no focus stretch yet" />}
-        {p.commits
-          ? <Tile label={`Total commits · ${word}`} value={<Change {...p.commits} />} note={commitNote(p.commits)}
-            extra={p.commits.projects.join(", ")} />
-          : <Tile label={`Total commits · ${word}`} value="—" note="no commits yet" />}
-      </section>
-
-      {kind === "week" ? <ByDay p={p} openDay={openDay} /> : <MonthGrid p={p} openDay={openDay} />}
-
-      {(p.shipped.length > 0 || p.working_on.length > 0) && (
-        <section className="g2">
-          {p.shipped.length > 0 && <ShippedCard items={p.shipped} meta={(i) => when(p.shipped[i].date)} />}
-          {p.working_on.length > 0 && <WorkingOnCard label="Worked on" items={p.working_on} />}
-        </section>
-      )}
-
-      <ProjectsAndSites projects={p.projects} sites={p.sites} />
+      <SitesCard rows={p.sites} period />
+      {p.shipped.length > 0 && <ShippedCard items={p.shipped} when={when} filter={filter} onFilter={setFilter} />}
+      {p.working_on.length > 0 && <WorkingOnCard label="Worked on" items={p.working_on} wide filter={filter} onFilter={setFilter} />}
     </>
-  );
-}
-
-const AVERAGE_KEY = "daytrace.average";
-
-/** Average active time per weekday with data (the default) or per any day with data; click to switch. */
-function Average({ t }: { t: Period["totals"] }) {
-  const [all, setAll] = useState(() => localStorage.getItem(AVERAGE_KEY) === "all");
-  if (!t.data_days) return <>no data yet</>;
-  const toggle = () => {
-    localStorage.setItem(AVERAGE_KEY, all ? "workdays" : "all");
-    setAll(!all);
-  };
-  const avg = all ? t.avg_active_min_all : t.avg_active_min;
-  const text = all
-    ? `avg ${minutes(avg)} per day with data`
-    : t.workdays ? `avg ${minutes(avg)} per workday` : "no workday data yet";
-  return (
-    <button className="link avg-toggle" onClick={toggle}
-      title={all ? "Counting every day with data. Click to count Mon–Fri only" : "Counting Mon–Fri only. Click to count every day with data"}>
-      {text}
-    </button>
-  );
-}
-
-/** One small bar per day under a tile: grey stubs for days without data, faint stubs for days still to come. */
-function Spark({ kind, p, value, color, what, axis = true }:
-  { kind: PeriodKind; p: Period; value: (d: PeriodDay) => number; color: string; what: string; axis?: boolean }) {
-  const max = Math.max(...p.days.map(value), 1);
-  const withData = p.days.filter((d) => d.has_data && value(d));
-  const counts = what === "Email sent" || what === "Slack";
-  const label = `${what} per day: ${withData.map((d) => `${counts ? value(d) : minutes(value(d))} on ${fmt(d.date, { weekday: "long", month: "long", day: "numeric" })}`).join(", ") || "nothing yet"}`;
-  return (
-    <div className="spark" role="img" aria-label={label}>
-      <div className="spark-bars" style={{ gridTemplateColumns: `repeat(${p.days.length}, minmax(0, 1fr))`, gap: kind === "week" ? 4 : 1 }}>
-        {p.days.map((d) => (
-          <div key={d.date} className={d.future ? "future" : d.has_data && value(d) ? undefined : "none"}
-            style={d.has_data && value(d) ? { height: Math.max(3, (value(d) / max) * 28), background: color } : undefined} />
-        ))}
-      </div>
-      {axis && (kind === "week" ? (
-        <div className="spark-labels week" aria-hidden="true">
-          {p.days.map((d) => (
-            <span key={d.date} className={d.date === p.today ? "today" : d.future ? "future" : undefined}>
-              {fmt(d.date, { weekday: "narrow" })}
-            </span>
-          ))}
-        </div>
-      ) : (
-        <div className="spark-labels" aria-hidden="true">
-          <span>1</span>
-          {p.today >= p.start && p.today <= p.end && <span className="today">{parse(p.today).getDate()}</span>}
-          <span>{p.days.length}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** Week: active time per day as columns, meetings at the bottom of each. */
-function ByDay({ p, openDay }: { p: Period; openDay: (d: string) => void }) {
-  const maxH = Math.max(...p.days.map((d) => d.active_min)) / 60;
-  const step = maxH > 12 ? 4 : 2;
-  const top = Math.max(step, Math.ceil(maxH / step) * step);
-  const ticks = Array.from({ length: top / step + 1 }, (_, i) => i * step);
-  return (
-    <section className="card by-day" aria-label="By day">
-      <div className="card-head">
-        <h2>By day</h2>
-        <div className="key">
-          <span><span className="swatch" style={{ background: "var(--bar)" }} />Active</span>
-          <span><span className="swatch" style={{ background: "var(--g-meeting)" }} />of which meetings</span>
-        </div>
-      </div>
-      <div className="chart">
-        <div className="y-axis" aria-hidden="true">
-          {ticks.map((h) => <span key={h} style={{ bottom: `${(h / top) * 100}%` }}>{h ? `${h}h` : "0"}</span>)}
-        </div>
-        <div className="plot">
-          <div className="gridlines" aria-hidden="true">
-            {ticks.map((h) => <div key={h} style={{ bottom: `${(h / top) * 100}%` }} />)}
-          </div>
-          <div className="columns">
-            {p.days.map((d) => {
-              const name = `${fmt(d.date, { weekday: "short" })} ${parse(d.date).getDate()}`;
-              return (
-                <div key={d.date} className="column">
-                  <div className="stack">
-                    {d.has_data ? (
-                      <>
-                        <span className="value">{minutes(d.active_min)}</span>
-                        <button className="bar-stack" onClick={() => openDay(d.date)}
-                          style={{ height: `${Math.max(1, (d.active_min / 60 / top) * 100)}%` }}
-                          aria-label={`${fmt(d.date, { weekday: "long", month: "long", day: "numeric" })}: ${minutes(d.active_min)} active, ${minutes(d.meeting_min)} meetings`}>
-                          <span className="meet" style={{ height: `${Math.min(100, (d.meeting_min / Math.max(d.active_min, 1)) * 100)}%` }} />
-                        </button>
-                      </>
-                    ) : d.future ? (
-                      <><span className="value faint">—</span><span className="placeholder future" /></>
-                    ) : (
-                      <><span className="value muted">No data</span><span className="placeholder" /></>
-                    )}
-                  </div>
-                  {d.has_data
-                    ? <button className="link day-link" onClick={() => openDay(d.date)}>{name}</button>
-                    : <span className={`day-name${d.future ? " faint" : ""}`}>{name}</span>}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-const LEVELS = ["var(--heat-0)", "var(--heat-1)", "var(--heat-2)", "var(--heat-3)", "var(--heat-4)"];
-const level = (min: number) => Math.min(4, Math.floor(min / 120));
-
-/** Month: a calendar shaded by active time, with each week's total on the right. */
-function MonthGrid({ p, openDay }: { p: Period; openDay: (d: string) => void }) {
-  const lead = parse(p.start).getDay();
-  const cells: (PeriodDay | null)[] = [...Array(lead).fill(null), ...p.days];
-  while (cells.length % 7) cells.push(null);
-  const weeks = Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7));
-  return (
-    <section className="card month" aria-label="Active time by day">
-      <div className="card-head">
-        <h2>Active time by day</h2>
-        <div className="key">
-          <span>0h {LEVELS.map((c) => <span key={c} className="heat-swatch" style={{ background: c }} />)} 8h+</span>
-          <span><span className="heat-swatch empty" />No data</span>
-        </div>
-      </div>
-      <div className="table-scroll">
-        <div className="calendar">
-          {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((w) => <div key={w} className="cal-head">{w}</div>)}
-          <div className="cal-head right">Week</div>
-          {weeks.map((week, i) => {
-            const days = week.filter((d): d is PeriodDay => !!d);
-            const data = days.filter((d) => d.has_data);
-            const total = data.reduce((a, d) => a + d.active_min, 0);
-            return [
-              ...week.map((d, j) => <Cell key={d?.date ?? `blank-${i}-${j}`} d={d} today={p.today} openDay={openDay} />),
-              <div key={`total-${i}`} className={`cal-total${data.length ? "" : " muted"}`}>
-                {data.length ? minutes(total) : days.every((d) => d.future) ? "" : "—"}
-              </div>,
-            ];
-          })}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function Cell({ d, today: now, openDay }: { d: PeriodDay | null; today: string; openDay: (d: string) => void }) {
-  if (!d) return <div />;
-  const n = parse(d.date).getDate();
-  if (d.future) return <div className="cal-cell future"><span>{n}</span></div>;
-  if (!d.has_data) return <div className="cal-cell none"><span>{n}</span><span className="muted">—</span></div>;
-  const lv = level(d.active_min);
-  return (
-    <button className={`cal-cell data${lv >= 3 ? " dark" : ""}${d.date === now ? " today" : ""}`}
-      style={{ background: LEVELS[lv] }} onClick={() => openDay(d.date)}
-      aria-label={`${fmt(d.date, { weekday: "long", month: "long", day: "numeric" })}: ${minutes(d.active_min)} active`}>
-      <span className="cal-day">{n}</span>
-      <span className="cal-time">{minutes(d.active_min)}</span>
-    </button>
   );
 }
 
@@ -313,53 +116,42 @@ function PeriodStory({ kind, p }: { kind: PeriodKind; p: Period }) {
     <section className="card period-story" aria-label={`Your ${kind}`}>
       <div className="card-head">
         <h2>Your {kind}</h2>
+        {story?.themes.length ? <div className="themes">{story.themes.map((t) => <span key={t} className="chip">{t}</span>)}</div> : null}
         <div className="actions">
           <button className={story?.narrative ? "quiet" : "primary"} disabled={!!busy || !hasData} onClick={() => run(false)}>
             {busy ? "Building…" : story?.narrative ? "Write again" : "Write summary"}
           </button>
         </div>
       </div>
-      <div className="story-boxes">
-        <div className={`story-box main${story?.narrative ? "" : " empty"}`}>
-          <div className="box-label">Summary</div>
-          {story?.narrative ? (
-            <>
-              <p className="narrative">{story.narrative}</p>
-              <p className="caption">
-                Written by {story.model} {ago(story.generated_at)} from the request you reviewed. Inferred: check it
-                against the days below.
-              </p>
-            </>
-          ) : (
-            <p className="muted">
-              {hasData
-                ? `No summary yet. You'll see exactly what would be sent to the model and can take anything out before it leaves.`
-                : `Nothing recorded this ${kind} yet.`}
-            </p>
-          )}
-        </div>
-        <div className={`story-box themes-box${story?.themes.length ? "" : " empty"}`}>
-          <div className="box-label">Themes</div>
-          {story?.themes.length
-            ? <div className="themes">{story.themes.map((t) => <span key={t} className="chip">{t}</span>)}</div>
-            : <p className="muted">Short labels the model picks from the {kind}.</p>}
-        </div>
-      </div>
+      {story?.narrative ? (
+        <>
+          <p className="narrative">{story.narrative}</p>
+          <p className="caption">
+            Written by {story.model} {ago(story.generated_at)} from the request you reviewed. Inferred: check it against the days.
+          </p>
+        </>
+      ) : (
+        <p className="muted">
+          {hasData
+            ? `No summary yet. You'll see exactly what would be sent to the model and can take anything out before it leaves.`
+            : `Nothing recorded this ${kind} yet.`}
+        </p>
+      )}
       {story?.narrative && (story.observations?.length > 0 || story.next_week?.length > 0) && (
-        <div className="story-boxes">
+        <div className="story-cols">
           {story.observations?.length > 0 && (
-            <div className="story-box main">
-              <div className="box-label">Worth a look</div>
-              <ul className="observations">
-                {story.observations.map((o, i) => (
-                  <li key={i}>
-                    <span className="obs-kind">{OBSERVATION_LABEL[o.kind] ?? o.kind}</span>
+            <Paged label="Worth a look" count={story.observations.length}>
+              {(i) => {
+                const o = story.observations[i];
+                return (
+                  <>
+                    <p><span className="obs-kind">{OBSERVATION_LABEL[o.kind] ?? o.kind}</span></p>
                     <p>{o.text}</p>
                     {o.evidence && <p className="obs-evidence">{o.evidence}</p>}
-                  </li>
-                ))}
-              </ul>
-            </div>
+                  </>
+                );
+              }}
+            </Paged>
           )}
           {kind === "week" && story.next_week?.length > 0 && <NextWeek groups={story.next_week} />}
         </div>
@@ -369,12 +161,31 @@ function PeriodStory({ kind, p }: { kind: PeriodKind; p: Period }) {
   );
 }
 
+/** A box that shows one of its pages at a time, with back and forward under it. */
+function Paged({ label, count, tools, children }: { label: string; count: number; tools?: ReactNode; children: (page: number) => ReactNode }) {
+  const [page, setPage] = useState(0);
+  const i = Math.min(page, count - 1);
+  return (
+    <div className="story-box">
+      <div className="box-head"><div className="box-label">{label}</div>{tools}</div>
+      <div className="page">{children(i)}</div>
+      {count > 1 && (
+        <div className="pager">
+          <button className="quiet small" aria-label="Previous" disabled={i === 0} onClick={() => setPage(i - 1)}>‹</button>
+          <span>{i + 1} of {count}</span>
+          <button className="quiet small" aria-label="Next" disabled={i === count - 1} onClick={() => setPage(i + 1)}>›</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 const OBSERVATION_LABEL: Record<string, string> = {
   thread: "Thread",
   open_loop: "Open loop", recurring: "Recurring", time_vs_weight: "Time vs. weight", pattern: "Pattern",
 };
 
-/** The week's draft todo list for the next one, to copy into your own list. */
+/** The week's draft todo list for the next one, a project at a time, to copy into your own list. */
 function NextWeek({ groups }: { groups: TodoGroup[] }) {
   const [copied, setCopied] = useState(false);
   const copy = () => {
@@ -385,26 +196,22 @@ function NextWeek({ groups }: { groups: TodoGroup[] }) {
     });
   };
   return (
-    <div className="story-box todos-box">
-      <div className="box-head">
-        <div className="box-label">Draft for next week</div>
-        <button className="quiet small" onClick={copy}>{copied ? "Copied" : "Copy todos"}</button>
-      </div>
-      {groups.map((g) => (
-        <div key={g.project} className="todo-group">
-          <div className="todo-project">{g.project}</div>
+    <Paged label="Draft for next week" count={groups.length}
+      tools={<button className="quiet small" title="Copy every project's todos" onClick={copy}>{copied ? "Copied" : "Copy todos"}</button>}>
+      {(i) => (
+        <div className="todo-group">
+          <div className="todo-project">{groups[i].project}</div>
           <ul>
-            {g.todos.map((t, i) => (
-              <li key={i}>
+            {groups[i].todos.map((t, j) => (
+              <li key={j}>
                 {t.text}
                 {t.why && <span className="todo-why">{t.why}</span>}
               </li>
             ))}
           </ul>
         </div>
-      ))}
-      <p className="caption">A draft from the open items still in this week's notes. Edit it before it goes in your list.</p>
-    </div>
+      )}
+    </Paged>
   );
 }
 

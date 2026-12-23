@@ -26,8 +26,9 @@ STRETCH_GAP = timedelta(minutes=5)
 INTERRUPTION = timedelta(minutes=2)  # meetings, mail, chat or private time at least this long break focus
 AWAY = timedelta(minutes=5)          # so does being away from the keyboard longer than this
 MIN_SITE = timedelta(minutes=1)
+VISIT_GAP = timedelta(minutes=5)  # a site left alone this long is visited again
+MAX_PAGES = 3
 MIN_BLOCK = timedelta(seconds=30)  # shorter blocks would read "0m"; they still count toward the totals
-MAX_SITES = 8
 SESSIONS = ("claude_code", "cursor")  # agent chats: they run on while you look at something else
 HANDS_ON = ("code", "terminal")       # on screen during a session, these are taken as working in it
 NO_BORROW = ("meeting", "email", "chat", "private")  # count toward a project only when their own title names it
@@ -318,8 +319,11 @@ def _sole(segment: list | None) -> str | None:
 
 def sites(spans: list) -> list[dict]:
     """Browser time per site, named from tab titles; a page whose title names no site is listed by its title
-    ("page": true). Sites and pages under a minute are folded into "Other pages"."""
+    ("page": true). Every site of a minute or more is listed, longest first, with its visits (stretches at least
+    VISIT_GAP apart), the days it was open, the pages and the projects that took the most of its time; the app
+    shows the first few and opens the rest. Sites and pages under a minute are folded into "Other pages"."""
     by_site, pages = defaultdict(list), set()
+    titles, projects = defaultdict(lambda: defaultdict(list)), defaultdict(lambda: defaultdict(list))
     for r, s, e in spans:
         attrs = json.loads(r["attrs"] or "{}")
         name = page_name(r, attrs) if r["sensitivity"] != "private" else None
@@ -327,10 +331,23 @@ def sites(spans: list) -> list[dict]:
             by_site[name].append((s, e))
             if not attrs.get("site"):
                 pages.add(name)
+            elif r["title"] and r["title"] != name:
+                titles[name][r["title"]].append((s, e))
+            if r["project"]:
+                projects[name][r["project"]].append((s, e))
+
+    def top(groups: dict, n: int) -> list[tuple[str, timedelta]]:
+        return sorted(((k, total(v)) for k, v in groups.items()), key=lambda kv: (-kv[1], kv[0]))[:n]
+
     named = sorted(((site, total(v)) for site, v in by_site.items()), key=lambda kv: -kv[1])
-    shown = [(site, td) for site, td in named if td >= MIN_SITE][:MAX_SITES]
+    shown = [(site, td) for site, td in named if td >= MIN_SITE]
     rest = [iv for site, v in by_site.items() if site not in dict(shown) for iv in v]
-    out = [{"site": site, "minutes": _minutes(td), "page": site in pages} for site, td in shown]
+    out = [{"site": site, "minutes": _minutes(td), "page": site in pages,
+            "visits": len(merge(by_site[site], VISIT_GAP)),
+            "days": len({s.astimezone().date() for s, _ in by_site[site]}),
+            "pages": [{"title": t, "minutes": _minutes(m)} for t, m in top(titles[site], MAX_PAGES)],
+            "projects": [p for p, _ in top(projects[site], 2)]}
+           for site, td in shown]
     if rest and total(rest) >= MIN_SITE:
         out.append({"site": None, "minutes": _minutes(total(rest)), "page": False})
     return out

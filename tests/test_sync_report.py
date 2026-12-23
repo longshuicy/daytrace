@@ -334,8 +334,10 @@ def test_top_sites_list_pages_without_a_site_by_title(tmp_path, rules):
     d = dayjson.build(date(2026, 10, 22), s.events_between(iso(start), iso(end)), {}, {}, ZERO,
                       nine + timedelta(hours=1))
     assert d["sites"] == [
-        {"site": "Notes on choosing a widget library for the lab", "minutes": 4, "page": True},
-        {"site": "GitHub", "minutes": 3, "page": False},
+        {"site": "Notes on choosing a widget library for the lab", "minutes": 4, "page": True,
+         "visits": 1, "days": 1, "pages": [], "projects": []},
+        {"site": "GitHub", "minutes": 3, "page": False, "visits": 1, "days": 1,
+         "pages": [{"title": "Pull requests · acme/widgets · GitHub", "minutes": 3}], "projects": []},
     ]
 
 

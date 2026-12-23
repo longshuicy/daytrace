@@ -4,12 +4,14 @@ import { backup, syncNow, useDay } from "../api";
 import {
   GROUP_LABEL, LANES, SOURCE_LABEL, clock, colorVar, longDate, minutes, shiftDate, today,
 } from "../format";
+import { foldShipped } from "../shipped";
 import type { Day, Note, PeriodKind, Source } from "../types";
 import DatePicker from "./DatePicker";
 import DayClock from "./DayClock";
 import { NotePanel } from "./NotePanel";
-import { Change, CommsPair, MeetingNotes, ProjectsAndSites, commitNote, ShippedCard, Tile, WorkingOnCard, useSort } from "./parts";
+import { ShippedCard, SitesCard, WorkingOnCard, useSort, type ProjectFilter } from "./parts";
 import PeriodView, { periodLabel, shiftPeriod } from "./PeriodView";
+import { DayStats } from "./Stats";
 import Timeline from "./Timeline";
 import { Tooltip, useTooltip } from "./Tooltip";
 import "./dayview.css";
@@ -88,12 +90,11 @@ function DayBody({ date, tooltip }: { date: string; tooltip: ReturnType<typeof u
     <>
       <header className="day-head">
         <h1>{longDate(date)}</h1>
-        {day && !day.before_tracking && <p className="line">{day.line}</p>}
       </header>
       {error && <div className="notice error">Couldn't load this day: {error}</div>}
       {day && <SyncAlert day={day} />}
       {day && day.storage.bytes > day.storage.limit && <StorageAlert storage={day.storage} />}
-      {day && <Body day={day} fullDay={fullDay} setFullDay={setFullDay} view={view} setView={setView} tooltip={tooltip} />}
+      {day && <Body key={day.date} day={day} fullDay={fullDay} setFullDay={setFullDay} view={view} setView={setView} tooltip={tooltip} />}
     </>
   );
 }
@@ -114,6 +115,8 @@ function Body({ day, fullDay, setFullDay, view, setView, tooltip }: BodyProps) {
   const s = day.summary;
   const h = day.highlights;
   const [openNote, setOpenNote] = useState<string | null>(null);
+  const [filter, setFilter] = useState<ProjectFilter | null>(null);
+  const all = useMemo(() => foldShipped(h.shipped), [h.shipped]);
   const notes = useMemo(() => [  // in time order, so the panel can step through them
     ...day.blocks.flatMap((b) => (b.notes ?? []).map((n) => ({ at: b.start, n }))),
     ...day.points.flatMap((p) => p.id ? [{ at: p.at, n: { id: p.id, title: p.title ?? "", url: p.url, path: "" } as Note }] : []),
@@ -123,25 +126,7 @@ function Body({ day, fullDay, setFullDay, view, setView, tooltip }: BodyProps) {
   }
   return (
     <>
-      <section className="g5 day-tiles">
-        <Tile label="Active" value={minutes(s.active_min)}
-          note={s.first ? `${clock(s.first)}–${clock(s.last!)}${s.groups.other ? ` · incl. ${minutes(s.groups.other)} other` : ""}`
-            : "no activity yet"} />
-        <Tile label="Meetings" value={minutes(s.counts.meeting_min)}
-          note={s.counts.meetings ? `${s.counts.meetings} meeting${s.counts.meetings === 1 ? "" : "s"}` : "none on your calendar"}>
-          {notes.length > 0 && <MeetingNotes notes={notes} open={setOpenNote} />}
-        </Tile>
-        <Tile label="Mail & chat" value={<CommsPair emails={s.counts.emails_sent} chats={s.counts.chats_sent} />}
-          note={`${s.counts.emails_received} email received`} />
-        {h.focus && h.focus.minutes >= 10
-          ? <Tile label="Longest focus" value={minutes(h.focus.minutes)}
-            note={`${h.focus.label} · ${clock(h.focus.start)}–${clock(h.focus.end)}`} />
-          : <Tile label="Longest focus" value="—" note="no stretch of 10 minutes yet" />}
-        {h.commits
-          ? <Tile label="Total commits" value={<Change {...h.commits} />} note={commitNote(h.commits)}
-            extra={h.commits.projects.join(", ")} />
-          : <Tile label="Total commits" value="—" note="no commits yet" />}
-      </section>
+      <DayStats day={day} notes={notes} openNote={setOpenNote} items={all} filter={filter} onFilter={setFilter} />
 
       <section className="card activity" aria-label="Activity">
         <div className="card-head">
@@ -174,14 +159,10 @@ function Body({ day, fullDay, setFullDay, view, setView, tooltip }: BodyProps) {
         {view === "table" && <EventTable day={day} />}
       </section>
 
-      {(h.shipped.length > 0 || h.working_on.length > 0) && (
-        <section className="g2">
-          {h.shipped.length > 0 && <ShippedCard items={h.shipped} />}
-          {h.working_on.length > 0 && <WorkingOnCard label="Working on" items={h.working_on} />}
-        </section>
-      )}
+      <SitesCard rows={day.sites} />
+      {h.shipped.length > 0 && <ShippedCard items={h.shipped} filter={filter} onFilter={setFilter} />}
+      {h.working_on.length > 0 && <WorkingOnCard label="Working on" items={h.working_on} wide filter={filter} onFilter={setFilter} />}
 
-      <ProjectsAndSites projects={s.projects} sites={day.sites} />
       {openNote && <NotePanel id={openNote} ids={notes.map((n) => n.id)} onOpen={setOpenNote}
         onClose={() => setOpenNote(null)} />}
     </>

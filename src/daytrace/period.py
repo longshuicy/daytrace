@@ -32,7 +32,7 @@ def build(store: Store, first: date, last: date, day_zero: datetime, now: dateti
         day = first + timedelta(days=i)
         start, end = day_bounds(day)
         row = {"date": day.isoformat(), "future": day > today, "has_data": False, "active_min": 0, "meeting_min": 0,
-               "emails_sent": 0, "chats_sent": 0, "focus_min": 0}
+               "emails_sent": 0, "chats_sent": 0, "focus_min": 0, "commits": 0}
         days.append(row)
         if day > today or end <= day_zero:
             continue
@@ -53,6 +53,7 @@ def build(store: Store, first: date, last: date, day_zero: datetime, now: dateti
         h = d["highlights"]
         shipped += [{**x, "date": row["date"]} for x in h["shipped"]]
         if h["commits"]:
+            row["commits"] = h["commits"]["count"]
             commits = commits or {"count": 0, "private": 0, "files": 0, "insertions": 0, "deletions": 0, "projects": []}
             for k in ("count", "private", "files", "insertions", "deletions"):
                 commits[k] += h["commits"][k]

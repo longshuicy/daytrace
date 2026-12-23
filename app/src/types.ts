@@ -178,6 +178,11 @@ export interface Site {
   site: string | null;  // null: sites and pages under a minute, together
   page: boolean;  // site is the page's title: it named no site
   minutes: number;
+  // Named sites and pages only:
+  visits?: number;   // stretches on the site, at least five minutes apart
+  days?: number;     // days it was open
+  pages?: { title: string; minutes: number }[];  // the pages that took the most of its time
+  projects?: string[];
 }
 
 /** What the day produced, built locally from stored traces. */
@@ -220,6 +225,7 @@ export interface PeriodDay {
   emails_sent: number;
   chats_sent: number;
   focus_min: number;
+  commits: number;
 }
 
 /** Shape of `daytrace period week|month`. */
