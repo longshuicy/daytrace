@@ -5,7 +5,7 @@
 <h1 align="center">daytrace</h1>
 
 <p align="center">
-  <em>"Where did my Wednesday go?"</em><br>
+  <em>"Where did my Friday go?"</em><br>
   A local-first macOS app that reconstructs your workday from the traces you already leave behind.
 </p>
 
@@ -15,10 +15,10 @@
 
 daytrace reads your calendar, mail metadata, commits, pull requests, wiki edits, meeting notes, coding-agent sessions
 and focused windows, and lays the day out on one timeline: how long you were active, where your meetings fell, your
-longest stretch of focus and what ended it, and what you shipped. Week and month views add up the same numbers.
+longest stretch of focus and what ended it, and what you shipped. Week, month and year views add up the same numbers.
 If you want, an LLM can write a short look back at your week, but only from a request you reviewed first.
 
-Everything is stored on your Mac. A week or month summary leaves only after you review it. Once you turn the
+Everything is stored on your Mac. A week, month or year summary leaves only after you review it. Once you turn the
 knowledge base on, Cursor, Claude Code, or Claude Desktop can query it, and those apps send the answers on with
 their prompts.
 
@@ -33,6 +33,9 @@ their prompts.
 - **Meeting notes** from Granola, attached to the calendar meeting they were taken in.
 - **Week and month views**, with active time, commits, shipped work and messages charted day by day, and an optional
   LLM summary that points out open loops, recurring topics and patterns, and drafts a todo list for the next week.
+- **Rewind**, in the Year view: your year as eight cards (a main character, a nemesis, a catchphrase, a promotion),
+  each showing the days its evidence comes from. It plays from counts alone, or with an LLM's words, and saves as a
+  picture that leaves names out unless you add them.
 - **Top sites**, with the pages you spent the most time on, how often you came back, and for which project.
 - **Ask your AI assistant.** A local MCP server lets Cursor, Claude Code, or Claude Desktop answer "what was I
   doing at 2:30?", "summarize my week", or "what's still open from Thursday's meeting?" from your own data.
@@ -45,6 +48,10 @@ their prompts.
 
 <p align="center">
   <img src="docs/images/month-view.png" width="880" alt="The month view, with made-up data: the same charts with one column per day of the month, then the top sites with visits, days and time">
+</p>
+
+<p align="center">
+  <img src="docs/images/rewind.png" width="880" alt="Rewind, with made-up data: the year as eight coloured cards on one page (days of traces, main character, nemesis, catchphrase, hidden talent, promotion, longest focus, cliffhanger), beside a switch for showing names and a button to save the picture">
 </p>
 
 ## Sources
@@ -97,8 +104,8 @@ daytrace summary week                                             # the same ans
   channel, time and a permalink, never message text. Granola notes are copied as Markdown files to
   `~/.daytrace/notes/`, never into the database. Claude Code and Cursor keep session timing, never prompts.
   Titles are scrubbed of tokens and keys, and URLs lose their query strings.
-- **The week and month summary is only what you approve.** daytrace builds the request (scrubbed, people's names
-  removed, private time as a single total), saves it to `~/.daytrace/audit/`, and shows it to you. You can take
+- **A week, month or year summary is only what you approve.** daytrace builds the request (scrubbed, people's names
+  removed, private time as a single total or, for a year, not at all), saves it to `~/.daytrace/audit/`, and shows it to you. You can take
   anything out; nothing is sent until you press **Send**, and then only once.
 - **The knowledge base is a separate switch.** `daytrace kb enable` lets Cursor, Claude Code, or Claude Desktop call a
   local MCP server. A tool can return stored titles, mail subjects, meeting subjects, and Granola note text, which that
@@ -170,7 +177,7 @@ The browser preview reads fixtures from `app/dev/` (gitignored), made from your 
 
 ```bash
 daytrace day --json > app/dev/dev-day.json
-daytrace period week > app/dev/dev-week.json      # and month > dev-month.json
+daytrace period week > app/dev/dev-week.json      # and month > dev-month.json, year > dev-year.json
 daytrace note NOTE_ID > app/dev/dev-note.json     # shown for any note
 ```
 

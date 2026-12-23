@@ -131,6 +131,25 @@ def build_period_payload(label: str, days: list[dict]) -> dict:
     return payload
 
 
+def build_rewind_payload(label: str, cards: list[dict]) -> dict:
+    """The year's request: each card's clues as short texts, nothing else. Private time is in none of them."""
+    payload = {"period": label, "cards": [
+        {"card": c["card"], "clues": [{"id": q["id"], "text": clean(q["text"])} for q in c["clues"]]} for c in cards]}
+    check(payload)
+    return payload
+
+
+def without_cards(payload: dict, exclude: list[dict]) -> dict:
+    """The year's request minus what a review took out: whole cards ({"card": name}) or single clues ({"clue": id}).
+    A card left with no clues goes too, and the promotion, which has none of its own, goes with the last of them."""
+    cards, clues = {x.get("card") for x in exclude}, {x.get("clue") for x in exclude}
+    kept = [{**c, "clues": [q for q in c["clues"] if q["id"] not in clues]}
+            for c in payload["cards"] if c["card"] not in cards]
+    if not any(c["clues"] for c in kept):
+        return {**payload, "cards": []}
+    return {**payload, "cards": [c for c in kept if c["clues"] or c["card"] == "promotion"]}
+
+
 REVIEWABLE = ("titles", "channels", "sites", "branches")
 
 

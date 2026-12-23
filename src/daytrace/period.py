@@ -1,4 +1,4 @@
-"""A week or month as JSON, for the desktop app: per-day stats plus totals, built from the same day summaries."""
+"""A week, month or year as JSON, for the desktop app: per-day stats plus totals, built from the same day summaries."""
 
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
@@ -21,8 +21,17 @@ def month_of(day: date) -> tuple[date, date]:
     return start, following - timedelta(days=1)
 
 
-def build(store: Store, first: date, last: date, day_zero: datetime, now: datetime, kind: str = "week") -> dict:
-    """Stats for first..last (inclusive). Days after today or before tracking started have no data."""
+def year_of(day: date) -> tuple[date, date]:
+    return date(day.year, 1, 1), date(day.year, 12, 31)
+
+
+BOUNDS = {"week": week_of, "month": month_of, "year": year_of}
+
+
+def build(store: Store, first: date, last: date, day_zero: datetime, now: datetime, kind: str = "week",
+          walk: list | None = None) -> dict:
+    """Stats for first..last (inclusive). Days after today or before tracking started have no data. With walk, each
+    day with data is added to it as (day, events, day summary), so a year's Rewind needn't read them again."""
     today = now.astimezone().date()
     days, spans, points = [], [], []
     shipped, commits, best = [], None, None
@@ -42,6 +51,8 @@ def build(store: Store, first: date, last: date, day_zero: datetime, now: dateti
         row["has_data"] = bool(s["active_min"] or d["points"])
         if not row["has_data"]:
             continue
+        if walk is not None:
+            walk.append((day, rows, d))
         row.update(active_min=s["active_min"], meeting_min=s["counts"]["meeting_min"],
                    emails_sent=s["counts"]["emails_sent"], chats_sent=s["counts"]["chats_sent"],
                    focus_min=(s["longest"] or {}).get("minutes", 0))
@@ -96,7 +107,8 @@ def build(store: Store, first: date, last: date, day_zero: datetime, now: dateti
                             for p, c in projects.items()),
                            key=lambda r: (-r["minutes"], r["project"] is None, r["project"] or "")),
         "sites": dayjson.sites(spans),
-        "story": dayjson.story_view(summarize.current_period(store, kind, first, last)),
+        # A year has no summary of its own: rewind.view adds its story.
+        "story": None if kind == "year" else dayjson.story_view(summarize.current_period(store, kind, first, last)),
     }
 
 

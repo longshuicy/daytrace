@@ -129,7 +129,7 @@ def _meeting_notes(rows, start: datetime, end: datetime, now: datetime, people: 
             if not any(digest.values()):
                 continue
             s, e, r = group[i]
-            out.append({"time": f"{clock(s)}–{clock(e)}", "at": iso(s), "project": r["project"],
+            out.append({"time": f"{clock(s)}–{clock(e)}", "at": iso(s), "project": r["project"], "event": r["id"],
                         "title": episodes.shared_title(r, json.loads(r["attrs"] or "{}")), **digest})
         leftover = still
     for n in leftover:
@@ -158,7 +158,9 @@ def _day_payload(store: Store, day: date, now: datetime, people: People | None =
 
 
 def period_key(kind: str, first: date) -> str:
-    """Where a week's or month's summary is stored: "week:2026-10-18", "month:2026-10"."""
+    """Where a period's summary is stored: "week:2026-10-18", "month:2026-10", "year:2026"."""
+    if kind == "year":
+        return f"year:{first.year}"
     return f"week:{first.isoformat()}" if kind == "week" else f"month:{first:%Y-%m}"
 
 

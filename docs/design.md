@@ -1,13 +1,13 @@
 # daytrace — design
 
-> "Where did my Wednesday go?"
+> "Where did my Friday go?"
 
 daytrace collects the traces a workday leaves behind (meetings, meeting notes, mail, commits, PRs, wiki edits,
 focused apps) and reconstructs what each day looked like. Setup: [setup.md](setup.md).
 
 ## Principles
 
-1. **Local-first.** Data lives in `~/.daytrace/`. A week or month summary leaves only after you review the
+1. **Local-first.** Data lives in `~/.daytrace/`. A week, month or year summary leaves only after you review the
    request. The optional MCP server, once you turn it on with `daytrace kb enable`, answers Cursor, Claude Code,
    and Claude Desktop from the same files; those apps send the answer on to their model.
 2. **Known vs. inferred.** Every event carries an evidence level. Meetings are taken as attended; an email
@@ -54,7 +54,7 @@ SQLite at `~/.daytrace/daytrace.db` (`store.py`):
 | Table | Holds |
 |---|---|
 | `events` | one row per trace: source, kind (`point`/`span`/`plan`), evidence, times (UTC), category, project, scrubbed title, URL, sensitivity (`normal`/`private`), attrs |
-| `day_summaries` | week/month requests awaiting review and their LLM replies, keyed `week:<sunday>` / `month:<YYYY-MM>` |
+| `day_summaries` | week/month requests awaiting review and their LLM replies, keyed `week:<sunday>` / `month:<YYYY-MM>`; the year's Rewind, `year:<YYYY>` |
 | `cursors`, `meta` | per-source sync cursors and status; `day_zero`; whether the knowledge base is on |
 | `kb_docs`, `kb_fts` | the keyword index behind the MCP `search` tool (FTS5): non-private subjects, Granola note Markdown, stored write-ups; rebuilt after each sync and before a search |
 
@@ -100,6 +100,14 @@ is mentioned only when it changes the thread. A week also asks for next week's t
 items still in the request. Week and month share the prompt otherwise. Reply time is dominated by the reply's
 length, not the request's: a month-sized request (~13k tokens) took as long as a week's (~2.5k).
 
+### Rewind
+
+A year is played as eight cards instead (`rewind.py`, [rewind.md](rewind.md)). Every card is counted locally from
+evidence it can point at; the request holds only those clues, and private time is in none of them. The reply is
+checked before it is shown: a card keeps its counted version when the model cites a clue that wasn't sent, uses a
+number that isn't in the clues it cites, or raises something Rewind doesn't joke about. This is the one place
+daytrace jokes, about the work and never the person.
+
 ## Knowledge base
 
 `kb.py` is the read side for an agent. `daytrace mcp` speaks newline-delimited JSON-RPC and registers four
@@ -113,7 +121,7 @@ and again when a search runs. The week and month summary keeps its own reviewed 
 ## Desktop app
 
 Tauri shell (`app/src-tauri`) + React/D3 UI (`app/src`). It shells out to the CLI (`daytrace day|period|
-note|summarize|sync|backup`), so all logic stays in Python. Windows: menu-bar icon, floating day clock, Day/Week/Month view.
+note|summarize|sync|backup`), so all logic stays in Python. Windows: menu-bar icon, floating day clock, Day/Week/Month/Year view.
 
 ## Not yet
 

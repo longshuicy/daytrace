@@ -5,7 +5,7 @@ import json
 import sys
 from datetime import date, datetime, time
 
-from . import config, dayjson, granola, kb, launchd, mcp, msgraph, period, slack, summarize
+from . import config, dayjson, granola, kb, launchd, mcp, msgraph, period, rewind, slack, summarize
 from .adapters import NotConfigured, all_adapters
 from .adapters import granola as granola_notes
 from .models import UTC, iso, parse_iso
@@ -101,22 +101,29 @@ def cmd_note(args) -> None:
 def cmd_period(args) -> None:
     store, _ = _open()
     anchor = date.fromisoformat(args.date) if args.date else date.today()
-    first, last = (period.week_of if args.kind == "week" else period.month_of)(anchor)
-    print(dayjson.dumps(period.build(store, first, last, day_zero(store), datetime.now(UTC), args.kind)))
+    first, last = period.BOUNDS[args.kind](anchor)
+    now, walk = datetime.now(UTC), []
+    data = period.build(store, first, last, day_zero(store), now, args.kind, walk)
+    if args.kind == "year":
+        data["rewind"] = rewind.view(store, data, walk, day_zero(store), now)
+    print(dayjson.dumps(data))
 
 
 def cmd_summarize(args) -> None:
     store, _ = _open()
     day_zero(store)
     anchor = date.fromisoformat(args.date) if args.date else date.today()
-    first, last = (period.week_of if args.kind == "week" else period.month_of)(anchor)
-    if args.send:
-        exclude = json.loads(args.exclude) if args.exclude else []
+    first, last = period.BOUNDS[args.kind](anchor)
+    exclude = json.loads(args.exclude) if args.exclude else []
+    if args.kind == "year":
+        r = (rewind.send(store, first, datetime.now(UTC), exclude) if args.send
+             else rewind.prepare(store, first, last, day_zero(store), datetime.now(UTC)))
+    elif args.send:
         r = summarize.send_period(store, args.kind, first, datetime.now(UTC), exclude)
     else:
         r = summarize.prepare_period(store, args.kind, first, last, datetime.now(UTC))
     if r.mode == "dry-run":
-        print(f"Request built: {r.entries} entries. Nothing was sent.")
+        print(f"Request built: {r.entries} {'cards' if args.kind == 'year' else 'entries'}. Nothing was sent.")
         print(f"Review the exact request in {r.audit} (or in the app),")
         date_arg = f" --date {args.date}" if args.date else ""
         print(f"then send it with `daytrace summarize {args.kind}{date_arg} --send`.")
@@ -286,13 +293,13 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("id", help="the note's Granola id")
     p.set_defaults(func=cmd_note)
 
-    p = sub.add_parser("period", help="a week (Sunday to Saturday) or month as JSON, for the desktop app")
-    p.add_argument("kind", choices=["week", "month"])
+    p = sub.add_parser("period", help="a week (Sunday to Saturday), month or year as JSON, for the desktop app")
+    p.add_argument("kind", choices=["week", "month", "year"])
     p.add_argument("--date", help="any day in it, YYYY-MM-DD, default today")
     p.set_defaults(func=cmd_period)
 
-    p = sub.add_parser("summarize", help="describe a week or month with an LLM: build, review, then --send")
-    p.add_argument("kind", choices=["week", "month"])
+    p = sub.add_parser("summarize", help="describe a week, month or year with an LLM: build, review, then --send")
+    p.add_argument("kind", choices=["week", "month", "year"])
     p.add_argument("--date", help="any day in it, YYYY-MM-DD, default today")
     p.add_argument("--send", action="store_true", help="send the request built earlier, after you reviewed it")
     p.add_argument("--exclude", help="with --send: JSON list of what the review took out")

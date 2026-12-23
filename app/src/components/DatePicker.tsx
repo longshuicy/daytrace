@@ -12,7 +12,7 @@ const parse = (s: string) => new Date(`${s}T12:00:00`);
 
 /** The date button in the title bar and its popover: a month grid, or months / years to jump further. No future days. */
 export default function DatePicker({ date, onChange, label: fixedLabel, initialMode = "day" }:
-  { date: string; onChange: (date: string) => void; label?: string; initialMode?: "day" | "month" }) {
+  { date: string; onChange: (date: string) => void; label?: string; initialMode?: Mode }) {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<Mode>("day");
   const sel = parse(date);
@@ -120,7 +120,11 @@ export default function DatePicker({ date, onChange, label: fixedLabel, initialM
             <div className="picker-tiles">
               {Array.from({ length: 12 }, (_, i) => y0 + i).map((y) => (
                 <button key={y} disabled={y > now.getFullYear()} className={y === sel.getFullYear() ? "selected" : undefined}
-                  onClick={() => { setCur({ y, m: Math.min(cur.m, y === now.getFullYear() ? now.getMonth() : 11) }); setMode("month"); }}>
+                  onClick={() => {
+                    if (initialMode === "year") { pick(new Date(Math.min(+new Date(y, 11, 31), +now))); return; }
+                    setCur({ y, m: Math.min(cur.m, y === now.getFullYear() ? now.getMonth() : 11) });
+                    setMode("month");
+                  }}>
                   {y}
                 </button>
               ))}

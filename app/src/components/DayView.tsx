@@ -14,12 +14,13 @@ import PeriodView, { periodLabel, shiftPeriod } from "./PeriodView";
 import { DayStats } from "./Stats";
 import Timeline from "./Timeline";
 import { Tooltip, useTooltip } from "./Tooltip";
+import YearView from "./YearView";
 import "./dayview.css";
 
 type Mode = "day" | PeriodKind;
-const MODES: [Mode, string][] = [["day", "Day"], ["week", "Week"], ["month", "Month"]];
+const MODES: [Mode, string][] = [["day", "Day"], ["week", "Week"], ["month", "Month"], ["year", "Year"]];
 
-/** The main window: one day, or the week or month around the chosen date. */
+/** The main window: one day, or the week, month or year around the chosen date. */
 export default function DayView() {
   const [date, setDate] = useState(today());
   const [mode, setMode] = useState<Mode>("day");
@@ -37,6 +38,7 @@ export default function DayView() {
       <Titlebar mode={mode} setMode={setMode} date={date} setDate={setDate} />
       <main>
         {mode === "day" ? <DayBody date={date} tooltip={tooltip} />
+          : mode === "year" ? <YearView date={date} />
           : <PeriodView kind={mode} date={date} openDay={openDay} />}
       </main>
       <Tooltip tip={tooltip.tip} />
@@ -54,7 +56,7 @@ function Titlebar({ mode, setMode, date, setDate }:
 
   const now = today();
   const shift = (n: number) => (mode === "day" ? shiftDate(date, n) : shiftPeriod(mode, date, n));
-  // The next day / week / month starts after today: nothing to show yet.
+  // The next day / week / month / year starts after today: nothing to show yet.
   const atEnd = mode === "day" ? date >= now : shiftPeriod(mode, date, 1) > now;
   const unit = mode === "day" ? "day" : mode;
 
@@ -63,7 +65,7 @@ function Titlebar({ mode, setMode, date, setDate }:
       <div className="nav" data-tauri-drag-region>
         <button className="step" onClick={() => setDate(shift(-1))} aria-label={`Previous ${unit}`}>‹</button>
         <DatePicker date={date} onChange={setDate} label={mode === "day" ? undefined : periodLabel(mode, date)}
-          initialMode={mode === "month" ? "month" : "day"} />
+          initialMode={mode === "month" || mode === "year" ? mode : "day"} />
         <button className="step" onClick={() => setDate(shift(1))} disabled={atEnd} aria-label={`Next ${unit}`}>›</button>
         {(mode === "day" ? date !== now : !atEnd) && (
           <button className="plain back" onClick={() => setDate(now)}>Back to {mode === "day" ? "today" : `this ${mode}`}</button>

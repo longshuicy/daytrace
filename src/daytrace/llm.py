@@ -1,4 +1,4 @@
-"""Any OpenAI-compatible chat completions endpoint, and the week and month summary prompts."""
+"""Any OpenAI-compatible chat completions endpoint, and the week, month and year prompts."""
 
 import json
 import os
@@ -62,6 +62,40 @@ def prompt(kind: str) -> str:
     return WEEK_PROMPT if kind == "week" else MONTH_PROMPT
 
 
+REWIND_PROMPT = """\
+You write the cards of a playful year in review for one person, from facts already counted on their computer.
+
+Input JSON: "period", and "cards", each with "card" (its name) and "clues", each an "id" and a "text".
+
+Write each card in the input, and no others:
+- "main_character": the project they spent the most time on. "line" tells its story in at most 3 short sentences.
+  "acts" is 3 titles of 1 to 4 words, one for each act in its clues, each using the word its clues put on the most
+  days. Leave "acts" empty when the clues have no acts. "headline" is the project's name.
+- "nemesis": what kept ending their focus. "headline" names it like a character; "line" says what it did.
+- "catchphrase": the clues hold several words their commit messages repeat. Pick one word, cite only its clues.
+  "headline" is one commit subject from those clues, or a phrase in them, word for word; "line" says how often.
+- "hidden_talent": what they were asked to do against what they did. "headline" names the talent.
+- "cliffhanger": an action item with nothing after it yet. "headline" asks how it ends, as a question.
+- "promotion": an invented job title drawn from the other cards' clues. "headline" is only the title, at most 6
+  words; "line" is a notice for the door, at most 10 words.
+
+Voice: warm, dry, second person ("You ..."). Each card has one job, so don't repeat another card. The fun comes from
+their own details, so stay close to the clues.
+
+Rules:
+- Tease the work, never the person. No scores, ranks, comparisons with others, praise or advice.
+- Say what happened, never why, and never how they felt.
+- Nothing about hours being long or short, late nights, weekends, holidays, gaps between days, or private time.
+- Use only what the clues say. Write numbers as digits, only ones in the clues you cite, and never add them up.
+- "[person]" is a removed name. Never guess it and never write it.
+- "headline" is at most 60 characters. "line" is at most 200.
+
+Reply with only a JSON object, no prose around it:
+{"cards": [{"card": "<name>", "uses": ["<ids of the clues this card is written from>"], "headline": "...",
+            "line": "...", "acts": ["...", "...", "..."]}]}
+Only "main_character" has "acts".
+"""
+
 # "thread" is what a new reply uses. The others remain so a reply that still uses them is kept as sent.
 OBSERVATION_KINDS = ("thread", "open_loop", "recurring", "time_vs_weight", "pattern")
 
@@ -82,11 +116,12 @@ def settings() -> tuple[str, str, str]:
     return base.rstrip("/"), model, key
 
 
-def request_body(payload: dict, model: str, system: str = WEEK_PROMPT) -> dict:
+def request_body(payload: dict, model: str, system: str = WEEK_PROMPT, temperature: float = 0.3,
+                 max_tokens: int = 2000) -> dict:
     return {
         "model": model,
-        "temperature": 0.3,
-        "max_tokens": 2000,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
         "messages": [
             {"role": "system", "content": system},
             {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
@@ -105,13 +140,29 @@ def complete(body: dict, timeout: float = 120.0) -> str:
     return data["choices"][0]["message"].get("content") or ""
 
 
-def parse(text: str) -> dict:
-    """Pull the JSON object out of a reply that may include <think> blocks or code fences."""
+def _object(text: str) -> dict:
+    """The JSON object in a reply that may include <think> blocks or code fences."""
     text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end <= start:
         raise ValueError("LLM reply had no JSON object")
-    data = json.loads(text[start:end + 1])
+    return json.loads(text[start:end + 1])
+
+
+def parse_cards(text: str) -> dict[str, dict]:
+    """A Rewind reply's cards by name, the first of each. Whether to believe them is rewind.checked's job."""
+    out = {}
+    for c in _object(text).get("cards") or []:
+        if isinstance(c, dict) and isinstance(c.get("card"), str):
+            uses, acts = (c.get(k) if isinstance(c.get(k), list) else [] for k in ("uses", "acts"))
+            out.setdefault(c["card"], {"uses": [str(u) for u in uses], "acts": [str(a).strip() for a in acts],
+                                       **{k: str(c.get(k) or "").strip() for k in ("headline", "line")}})
+    return out
+
+
+def parse(text: str) -> dict:
+    """A week or month reply."""
+    data = _object(text)
     observations = [
         {"kind": o.get("kind") if o.get("kind") in OBSERVATION_KINDS else "pattern",
          "text": str(o.get("text", "")).strip(), "evidence": str(o.get("evidence", "")).strip()}

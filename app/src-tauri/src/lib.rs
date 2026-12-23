@@ -124,6 +124,29 @@ async fn backup(app: AppHandle, start_over: bool) -> Result<String, String> {
     result
 }
 
+/// Save Rewind's picture to share in Downloads, next to any saved before, and return its path.
+#[tauri::command]
+async fn save_picture(app: AppHandle, year: u16, png: Vec<u8>) -> Result<String, String> {
+    use std::io::Write;
+    if !png.starts_with(b"\x89PNG") {
+        return Err("not a PNG picture".into());
+    }
+    let folder = app.path().download_dir().map_err(|e| e.to_string())?;
+    for n in 1..100 {
+        let suffix = if n == 1 { String::new() } else { format!("-{n}") };
+        let path = folder.join(format!("daytrace-rewind-{year}{suffix}.png"));
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(mut file) => {
+                file.write_all(&png).map_err(|e| e.to_string())?;
+                return Ok(path.display().to_string());
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    Err(format!("{} already has many of these pictures", folder.display()))
+}
+
 #[tauri::command]
 fn show_day(app: AppHandle, date: Option<String>) {
     show_main(&app, date);
@@ -165,7 +188,7 @@ fn place_pill(app: &AppHandle) {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![day, note, period, sync_now, summarize, backup, show_day])
+        .invoke_handler(tauri::generate_handler![day, note, period, sync_now, summarize, backup, save_picture, show_day])
         .setup(|app| {
             // Menu-bar app: no Dock icon.
             #[cfg(target_os = "macos")]

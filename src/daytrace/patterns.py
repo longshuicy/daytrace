@@ -20,8 +20,8 @@ def _at(day: datetime, t: time) -> datetime:
     return local.replace(hour=t.hour, minute=t.minute, second=0, microsecond=0)
 
 
-def day_patterns(rows, start: datetime, end: datetime, now: datetime, label=lambda s: s) -> dict:
-    """rows: the day's events; label cleans a focus label for sending. Times are local "HH:MM"."""
+def activity(rows, start: datetime, end: datetime, now: datetime) -> tuple[list[tuple], list[tuple]]:
+    """The day's (row, start, end) spans and its idle (start, end) intervals, clipped to the day and to now."""
     spans, idle = [], []
     for r in rows:
         if not r["end_at"] or r["category"] == "inbox":
@@ -33,6 +33,12 @@ def day_patterns(rows, start: datetime, end: datetime, now: datetime, label=lamb
             idle.append((s, e))
         else:
             spans.append((r, s, e))
+    return spans, idle
+
+
+def day_patterns(rows, start: datetime, end: datetime, now: datetime, label=lambda s: s) -> dict:
+    """rows: the day's events; label cleans a focus label for sending. Times are local "HH:MM"."""
+    spans, idle = activity(rows, start, end, now)
     work = [(r, s, e) for r, s, e in spans if r["sensitivity"] != "private"]
     meetings = merge([(s, e) for r, s, e in work if r["kind"] == "plan"])
 

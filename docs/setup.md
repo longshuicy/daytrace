@@ -82,7 +82,7 @@ action items (yours, ones you're waiting on, unassigned), with people's names re
 them in the review and can click any out. The sign-in is in
 `~/.daytrace/granola-token.json`; `daytrace disconnect granola` removes it.
 
-## 3. Week/month summaries (optional)
+## 3. Week, month and year summaries (optional)
 
 Any OpenAI-compatible chat endpoint works. Set three values in `.env`:
 
@@ -106,6 +106,9 @@ Then, in the app's Week or Month view (or the CLI):
 daytrace summarize week          # build the request; nothing is sent
 daytrace summarize week --send   # send it, after reviewing it in ~/.daytrace/audit/ or the app
 ```
+
+The Year view's Rewind plays without any of this. To have a model write its words, use **See what would be sent**
+there, or `daytrace summarize year` and then `--send`.
 
 ## 4. Desktop app (optional)
 

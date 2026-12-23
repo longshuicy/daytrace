@@ -10,27 +10,32 @@ const parse = (iso: string) => new Date(`${iso}T12:00:00`);
 const iso = (d: Date) => d.toLocaleDateString("en-CA");
 const fmt = (s: string, o: Intl.DateTimeFormatOptions) => parse(s).toLocaleDateString([], o);
 
-/** First and last day of the week (Sunday to Saturday) or month around a date, as the CLI computes them. */
+type Kind = Exclude<PeriodKind, "year">;  // a year has its own view
+
+/** First and last day of the week (Sunday to Saturday), month or year around a date, as the CLI computes them. */
 export function bounds(kind: PeriodKind, date: string): [string, string] {
   const d = parse(date);
   if (kind === "week") {
     const start = new Date(d.getFullYear(), d.getMonth(), d.getDate() - d.getDay());
     return [iso(start), iso(new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6))];
   }
+  if (kind === "year") return [`${date.slice(0, 4)}-01-01`, `${date.slice(0, 4)}-12-31`];
   return [iso(new Date(d.getFullYear(), d.getMonth(), 1)), iso(new Date(d.getFullYear(), d.getMonth() + 1, 0))];
 }
 
-/** The first day of the week or month n periods away. */
+/** The first day of the week, month or year n periods away. */
 export function shiftPeriod(kind: PeriodKind, date: string, n: number): string {
   const [start] = bounds(kind, date);
   if (kind === "week") return shiftDate(start, 7 * n);
   const d = parse(start);
+  if (kind === "year") return iso(new Date(d.getFullYear() + n, 0, 1));
   return iso(new Date(d.getFullYear(), d.getMonth() + n, 1));
 }
 
-/** "This week", "Oct 11–17", "Sep 27 – Oct 3"; "October 2026". */
+/** "This week", "Oct 11–17", "Sep 27 – Oct 3"; "October 2026"; "2026". */
 export function periodLabel(kind: PeriodKind, date: string): string {
   const [start, end] = bounds(kind, date);
+  if (kind === "year") return start.slice(0, 4);
   if (kind === "month") return fmt(start, { month: "long", year: "numeric" });
   const now = today();
   if (start <= now && now <= end) return "This week";
@@ -46,7 +51,7 @@ function range(start: string, end: string, month: "short" | "long"): string {
 
 /** A week or month: one card of totals beside their charts, then the written summary and the lists of sites,
  * shipped work and branches. */
-export default function PeriodView({ kind, date, openDay }: { kind: PeriodKind; date: string; openDay: (d: string) => void }) {
+export default function PeriodView({ kind, date, openDay }: { kind: Kind; date: string; openDay: (d: string) => void }) {
   const { data: p, error } = usePeriod(kind, date);
   const [start, end] = bounds(kind, date);
   return (
@@ -62,7 +67,7 @@ export default function PeriodView({ kind, date, openDay }: { kind: PeriodKind; 
 }
 
 /** How much of the month has data; a week's chart shows that by itself. */
-function coverage(p: Period): string {
+export function coverage(p: Period): string {
   const days = p.days.filter((d) => d.has_data);
   const soFar = p.elapsed < p.days.length ? " so far" : "";
   const names = days.length && days.length <= 3
@@ -71,7 +76,7 @@ function coverage(p: Period): string {
   return `Data for ${days.length} of ${p.elapsed} day${p.elapsed === 1 ? "" : "s"}${soFar}${names}`;
 }
 
-function Body({ kind, p, openDay }: { kind: PeriodKind; p: Period; openDay: (d: string) => void }) {
+function Body({ kind, p, openDay }: { kind: Kind; p: Period; openDay: (d: string) => void }) {
   const when = (d: string) => fmt(d, kind === "week" ? { weekday: "short", month: "short", day: "numeric" } : { month: "short", day: "numeric" });
   // One project at a time: set from the projects list, it narrows the shipped figures and the lists.
   const [filter, setFilter] = useState<ProjectFilter | null>(null);

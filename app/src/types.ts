@@ -213,9 +213,9 @@ export interface Focus {
   end: string;
 }
 
-export type PeriodKind = "week" | "month";
+export type PeriodKind = "week" | "month" | "year";
 
-/** One day of a week or month; days after today, or with nothing recorded, have has_data false. */
+/** One day of a week, month or year; days after today, or with nothing recorded, have has_data false. */
 export interface PeriodDay {
   date: string;
   future: boolean;
@@ -228,7 +228,7 @@ export interface PeriodDay {
   commits: number;
 }
 
-/** Shape of `daytrace period week|month`. */
+/** Shape of `daytrace period week|month|year`. */
 export interface Period {
   start: string;
   end: string;
@@ -248,4 +248,52 @@ export interface Period {
   projects: ProjectRow[];
   sites: Site[];
   story: Story | null;
+  /** Year only. */
+  rewind?: Rewind;
 }
+
+export type CardName = "opening" | "main_character" | "nemesis" | "catchphrase" | "hidden_talent" | "cliffhanger"
+  | "promotion" | "credits";
+
+/** One card of a Rewind. Its figures are always the counted ones, whoever wrote the words. */
+export interface RewindCard {
+  card: CardName;
+  headline: string;
+  line: string;
+  clues: { id: string; text: string; dates: string[] }[];
+  /** What `dates`, the days its evidence comes from, are. */
+  note: string;
+  dates: string[];
+  /** Figures for its picture; which ones depends on the card. */
+  data: {
+    active_min?: number; commits?: number | { date: string; title: string }[]; meetings?: number; focus_min?: number;
+    bars?: { label: string; minutes?: number; count?: number }[];
+    /** `detail`: the days the title holds on, or the act's hours. */
+    acts?: { title: string; detail: string; span: number }[];
+    total?: number;
+    enders?: { name: string; count: number }[];
+    days?: number;
+    sightings?: { date: string; text: string }[];
+    roles?: { role: string; names: string[] }[];
+  };
+  caption: string;
+  /** For the picture to share: no project, meeting or site names. */
+  anonymous: { headline: string; caption: string };
+  /** The model that wrote it; null when it was counted. */
+  by: string | null;
+}
+
+export interface Rewind {
+  days: number;
+  min_days: number;
+  since: string;
+  /** Counted cards; none under min_days. */
+  cards: RewindCard[];
+  /** The cards as they were when a model wrote some of them. `replaced` are the ones whose words didn't hold up. */
+  story: { cards: RewindCard[]; model: string; generated_at: string; replaced: { card: CardName; why: string }[] } | null;
+  request: { period: string; cards: { card: CardName; clues: { id: string; text: string }[] }[] } | null;
+  audit: string | null;
+}
+
+/** What a year's review took out: a whole card, or one clue. */
+export type RewindExclusion = { card: CardName } | { clue: string };

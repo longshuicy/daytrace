@@ -27,7 +27,10 @@ _BROWSER_SUFFIX = re.compile(
 def strip_url(url: str | None) -> str | None:
     if not url:
         return url
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+    except ValueError:  # not a real address, such as "https://[redacted]"
+        return re.split(r"[?#]", url, maxsplit=1)[0]
     return urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
 
 
