@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/day-view.png" width="880" alt="The daytrace day view for a Tuesday: tiles for active time, meetings, mail, longest focus and commits above a timeline with one lane per kind of activity, then what shipped and which branches were worked on">
+  <img src="docs/images/day-view.png" width="880" alt="The daytrace day view for a Friday, with made-up data: one card with active time, meetings, longest focus, commits by hour, what shipped and time per project, above a timeline with one lane per kind of activity">
 </p>
 
 daytrace reads your calendar, mail metadata, commits, pull requests, wiki edits, meeting notes, coding-agent sessions
@@ -31,12 +31,21 @@ their prompts.
 - **Longest focus**, with what ended it: a meeting, mail or chat, a break, or a switch to something else.
 - **What shipped**: PRs, issues, releases and wiki edits, plus the branches you worked on and your commit totals.
 - **Meeting notes** from Granola, attached to the calendar meeting they were taken in.
-- **Week and month views**, with an optional LLM summary that points out open loops, recurring topics and
-  patterns, and drafts a todo list for the next week.
+- **Week and month views**, with active time, commits, shipped work and messages charted day by day, and an optional
+  LLM summary that points out open loops, recurring topics and patterns, and drafts a todo list for the next week.
+- **Top sites**, with the pages you spent the most time on, how often you came back, and for which project.
 - **Ask your AI assistant.** A local MCP server lets Cursor, Claude Code, or Claude Desktop answer "what was I
   doing at 2:30?", "summarize my week", or "what's still open from Thursday's meeting?" from your own data.
   See [what you can ask](https://github.com/longshuicy/daytrace/wiki/What-you-can-ask-daytrace).
 - **Menu-bar app and a floating day clock**, with background sync every 10 minutes.
+
+<p align="center">
+  <img src="docs/images/week-view.png" width="880" alt="The week view, with made-up data: active time, commits, shipped work and messages as one column per day, time per project beside them, and a written summary of the week below">
+</p>
+
+<p align="center">
+  <img src="docs/images/month-view.png" width="880" alt="The month view, with made-up data: the same charts with one column per day of the month, then the top sites with visits, days and time">
+</p>
 
 ## Sources
 
